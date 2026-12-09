@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Silben-Leseapp 🐝 – V2</title>
+
+    <!-- Erstklässler-Schriftarten: Andika (UI), Mali (Trommel) & Atkinson Hyperlegible (kleines 'l' mit Schwinger) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@700&family=Mali:wght@700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Grundlayout & freundlicher Hintergrund */
+        body {
+            font-family: 'Andika', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(160deg, #FFFDF5 0%, #FEF6E4 48%, #EBF5FF 100%);
+            min-height: 100dvh;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 3D-Spielautomaten-Rahmen – wechselt je nach Aufgabe sanft die Farbe */
+        .slot-frame {
+            transition: background 280ms ease, box-shadow 280ms ease;
+        }
+        .slot-frame-silben {
+            background: linear-gradient(145deg, #FDE68A 0%, #F59E0B 48%, #D97706 100%);
+            box-shadow:
+                0 18px 40px -10px rgba(180, 100, 10, 0.28),
+                0 6px 0 #B45309,
+                inset 0 2px 4px rgba(255, 255, 255, 0.75);
+        }
+        .slot-frame-lesen {
+            background: linear-gradient(145deg, #BAE6FD 0%, #0EA5E9 48%, #0284C7 100%);
+            box-shadow:
+                0 18px 40px -10px rgba(2, 132, 199, 0.28),
+                0 6px 0 #0369A1,
+                inset 0 2px 4px rgba(255, 255, 255, 0.75);
+        }
+        .slot-frame-quatsch {
+            background: linear-gradient(145deg, #E9D5FF 0%, #A855F7 48%, #7E22CE 100%);
+            box-shadow:
+                0 18px 40px -10px rgba(126, 34, 206, 0.28),
+                0 6px 0 #6B21A8,
+                inset 0 2px 4px rgba(255, 255, 255, 0.75);
+        }
+
+        /* Inneres 3D-Walzen-Sichtfenster */
+        .slot-window {
+            background: linear-gradient(180deg, #F1F5F9 0%, #FFFFFF 22%, #FFFFFF 78%, #F1F5F9 100%);
+            box-shadow:
+                inset 0 20px 28px -12px rgba(15, 23, 42, 0.22),
+                inset 0 -20px 28px -12px rgba(15, 23, 42, 0.22),
+                inset 0 0 0 2px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Zylindrischer 3D-Tiefenverlauf über der Walze */
+        .slot-cylinder-overlay {
+            background: linear-gradient(
+                180deg,
+                rgba(15, 23, 42, 0.20) 0%,
+                rgba(15, 23, 42, 0.06) 16%,
+                rgba(255, 255, 255, 0) 34%,
+                rgba(255, 255, 255, 0) 66%,
+                rgba(15, 23, 42, 0.06) 84%,
+                rgba(15, 23, 42, 0.20) 100%
+            );
+            pointer-events: none;
+        }
+
+        /* Typografie in der Trommel: Silben (riesig) */
+        .syllable-text {
+            font-family: 'Mali', 'Andika', sans-serif;
+            font-size: clamp(4.75rem, 15vw, 8.5rem);
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: 0.02em;
+            color: #0F172A;
+            user-select: none;
+        }
+
+        /* Typografie in der Trommel: Sätze & Quatsch-Sätze (groß, balanciert, gut lesbar) */
+        .sentence-text {
+            font-family: 'Mali', 'Andika', sans-serif;
+            font-size: clamp(1.65rem, 5.5vw, 2.85rem);
+            font-weight: 700;
+            line-height: 1.32;
+            letter-spacing: 0.015em;
+            color: #0F172A;
+            text-align: center;
+            text-wrap: balance;
+            user-select: none;
+        }
+
+        /* Kleines 'l' mit gut sichtbarem Schwinger unten rechts */
+        .letter-l {
+            font-family: 'Atkinson Hyperlegible', sans-serif;
+            font-weight: 700;
+        }
+
+        /* Dezente Markierung für "wichtige Wörter" innerhalb eines Lesesatzes */
+        .important-word-hit {
+            background: linear-gradient(180deg, transparent 58%, #FDE68A 58%, #FDE68A 92%, transparent 92%);
+            padding: 0 0.08em;
+            border-radius: 0.2em;
+        }
+
+        /* Sanfter Pop-Effekt beim Einrasten */
+        @keyframes landPop {
+            0%   { transform: scale(1); }
+            40%  { transform: scale(1.07); }
+            75%  { transform: scale(0.98); }
+            100% { transform: scale(1); }
+        }
+        .animate-land-pop {
+            animation: landPop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Übergang bei "Letzte" */
+        @keyframes slideBackIn {
+            0%   { opacity: 0.4; transform: translateX(-18px) scale(0.95); }
+            100% { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        .animate-slide-back {
+            animation: slideBackIn 220ms ease-out;
+        }
+
+        /* Banner-Einblendung */
+        @keyframes bannerIn {
+            0%   { opacity: 0; transform: scale(0.85) translateY(-6px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-banner-in {
+            animation: bannerIn 360ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Taktile 3D-Buttons für die Leseblatt-Auswahl */
+        .sheet-btn {
+            background: #FFFFFF;
+            color: #334155;
+            border: 2px solid #FDE68A;
+            box-shadow: 0 3px 0 rgba(217, 119, 6, 0.25);
+            transition: transform 120ms ease, box-shadow 120ms ease, background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+        }
+        .sheet-btn:hover {
+            background: #FFFBEB;
+            border-color: #F59E0B;
+        }
+        .sheet-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(217, 119, 6, 0.25);
+        }
+        .sheet-btn-active {
+            background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+            color: #FFFFFF;
+            border-color: #1D4ED8;
+            box-shadow: 0 3px 0 #1E40AF, 0 4px 10px rgba(37, 99, 235, 0.30);
+            transform: translateY(-1px);
+        }
+        .sheet-btn-all {
+            background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 50%, #FBCFE8 100%);
+            color: #92400E;
+            border: 2px solid #F59E0B;
+            box-shadow: 0 3px 0 rgba(217, 119, 6, 0.35);
+        }
+        .sheet-btn-all-active {
+            background: linear-gradient(135deg, #F59E0B 0%, #EC4899 55%, #8B5CF6 100%);
+            color: #FFFFFF;
+            border-color: #B45309;
+            box-shadow: 0 3px 0 #9D174D, 0 5px 14px rgba(236, 72, 153, 0.35);
+            transform: translateY(-1px);
+        }
+
+        /* Untere 3 Aufgaben-Tabs */
+        .task-tab {
+            background: #FFFFFF;
+            color: #475569;
+            border: 2px solid #E2E8F0;
+            box-shadow: 0 3px 0 rgba(100, 116, 139, 0.22);
+            transition: transform 120ms ease, box-shadow 120ms ease, background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+        }
+        .task-tab:hover {
+            background: #F8FAFC;
+        }
+        .task-tab:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(100, 116, 139, 0.22);
+        }
+        .task-tab-active-lesen {
+            background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
+            color: #FFFFFF;
+            border-color: #0369A1;
+            box-shadow: 0 3px 0 #075985, 0 5px 14px rgba(2, 132, 199, 0.30);
+            transform: translateY(-2px);
+        }
+        .task-tab-active-silben {
+            background: linear-gradient(180deg, #FBBF24 0%, #D97706 100%);
+            color: #FFFFFF;
+            border-color: #B45309;
+            box-shadow: 0 3px 0 #92400E, 0 5px 14px rgba(217, 119, 6, 0.32);
+            transform: translateY(-2px);
+        }
+        .task-tab-active-quatsch {
+            background: linear-gradient(180deg, #C084FC 0%, #7E22CE 100%);
+            color: #FFFFFF;
+            border-color: #6B21A8;
+            box-shadow: 0 3px 0 #581C87, 0 5px 14px rgba(126, 34, 206, 0.32);
+            transform: translateY(-2px);
+        }
+
+        /* Maskottchen-Animationen */
+        @keyframes mascotIdleFloat {
+            0%, 100% { transform: translate(0, 0) rotate(-3deg); }
+            50%      { transform: translate(0, -6px) rotate(3deg); }
+        }
+        .mascot-idle {
+            animation: mascotIdleFloat 2.6s ease-in-out infinite;
+        }
+
+        @keyframes beeFlyLoop {
+            0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+            18%  { transform: translate(-110px, -22px) rotate(-18deg) scale(1.12); }
+            42%  { transform: translate(-155px, 90px) rotate(-8deg) scale(1.18); }
+            68%  { transform: translate(80px, 110px) rotate(16deg) scale(1.15); }
+            86%  { transform: translate(105px, -18px) rotate(10deg) scale(1.08); }
+            100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+        }
+        .mascot-flying {
+            animation: beeFlyLoop 1150ms cubic-bezier(0.42, 0, 0.38, 1) forwards;
+        }
+
+        @keyframes monsterWiggle {
+            0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+            20%  { transform: translate(-12px, -14px) rotate(-15deg) scale(1.18); }
+            45%  { transform: translate(14px, -18px) rotate(16deg) scale(1.22); }
+            70%  { transform: translate(-10px, -8px) rotate(-12deg) scale(1.14); }
+            100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+        }
+        .mascot-wiggle {
+            animation: monsterWiggle 950ms ease-in-out forwards;
+        }
+
+        @keyframes bulbGlow {
+            0%   { transform: scale(1) rotate(0deg); filter: drop-shadow(0 2px 4px rgba(250,204,21,0.4)); }
+            40%  { transform: scale(1.22) rotate(-8deg); filter: drop-shadow(0 0 14px rgba(250,204,21,0.95)); }
+            75%  { transform: scale(1.12) rotate(6deg); filter: drop-shadow(0 0 10px rgba(250,204,21,0.8)); }
+            100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 2px 4px rgba(250,204,21,0.4)); }
+        }
+        .mascot-glow {
+            animation: bulbGlow 950ms ease-in-out forwards;
+        }
+
+        @keyframes wingFlutter {
+            0%, 100% { transform: rotate(0deg) scaleY(1); }
+            50%      { transform: rotate(-16deg) scaleY(0.75); }
+        }
+        .bee-wing-left {
+            transform-origin: 26px 20px;
+            animation: wingFlutter 140ms ease-in-out infinite;
+        }
+        .bee-wing-right {
+            transform-origin: 36px 20px;
+            animation: wingFlutter 140ms ease-in-out infinite reverse;
+        }
+
+        /* "Wichtige Wörter" Chip-Button */
+        .word-chip {
+            font-family: 'Mali', 'Andika', sans-serif;
+            transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+        }
+        .word-chip:active {
+            transform: scale(0.95);
+        }
+        .word-chip-done {
+            background: #DCFCE7 !important;
+            border-color: #22C55E !important;
+            color: #166534 !important;
+        }
+
+        /* Changelog-Modal & Karten-Styling */
+        .gold-badge-frame {
+            background: linear-gradient(145deg, #FDE68A 0%, #F59E0B 52%, #D97706 100%);
+            box-shadow:
+                0 10px 24px -8px rgba(180, 100, 10, 0.28),
+                0 4px 0 #B45309,
+                inset 0 2px 3px rgba(255, 255, 255, 0.72);
+        }
+        .changelog-card {
+            background: rgba(255, 255, 255, 0.92);
+            border: 2px solid #FDE68A;
+            box-shadow:
+                0 10px 24px -10px rgba(180, 100, 10, 0.14),
+                0 3px 0 rgba(217, 119, 6, 0.16);
+        }
+        .changelog-card-latest {
+            border-color: #93C5FD;
+            box-shadow:
+                0 12px 28px -10px rgba(37, 99, 235, 0.18),
+                0 3px 0 rgba(37, 99, 235, 0.22);
+        }
+        .demo-syllable {
+            font-family: 'Mali', 'Andika', sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            color: #0F172A;
+        }
+        .demo-letter-l {
+            font-family: 'Atkinson Hyperlegible', sans-serif;
+            font-weight: 700;
+        }
+        @keyframes modalPopIn {
+            0%   { opacity: 0; transform: scale(0.94) translateY(10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal-in {
+            animation: modalPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between text-slate-800">
+
+    <!-- Konfetti-Canvas für Ziel-Belohnungen -->
+    <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 hidden"></canvas>
+
+    <!-- KOPFBEREICH: Fortschritt, Eigene Navigation, Ton/Reset & Leseblatt-Auswahl -->
+    <header class="w-[94%] max-w-[700px] mx-auto pt-3 sm:pt-4 pb-1">
+        <!-- Obere Zeile: Zähler | Changelog-Navigation | Ton & Neustart -->
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <span id="header-icon" class="text-2xl sm:text-3xl shrink-0" aria-hidden="true">🐝</span>
+                <div class="flex items-baseline gap-1 sm:gap-1.5 truncate">
+                    <span id="counter-value" class="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">0</span>
+                    <span id="counter-goal-label" class="text-xs sm:text-base text-slate-500 font-normal truncate">/ 20 Silben</span>
+                </div>
+            </div>
+
+            <!-- Eigene Navigation zum Change Log (zwischen Zähler und Audio/Restart) -->
+            <!-- Eigene Navigation zum Change Log (öffnet scrollbares Pop-up im selben Tab) -->
+            <button
+                id="changelog-btn"
+                type="button"
+                class="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-amber-900 bg-amber-100/90 hover:bg-amber-200 active:bg-amber-300 border border-amber-300 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-pointer select-none shrink-0"
+                title="Neuigkeiten &amp; Change Log anzeigen"
+            >
+                <span aria-hidden="true">✨</span>
+                <span>V2</span>
+                <span class="hidden sm:inline">· Change Log</span>
+            </button>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                    id="sound-btn"
+                    type="button"
+                    class="text-lg sm:text-xl bg-white/90 hover:bg-amber-100 active:bg-amber-200 border border-amber-200 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-pointer select-none"
+                    title="Ton an/aus"
+                    aria-label="Ton an oder ausschalten"
+                    aria-pressed="true"
+                >
+                    🔊
+                </button>
+                <button
+                    id="reset-btn"
+                    type="button"
+                    class="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-slate-700 hover:text-slate-900 bg-white/90 hover:bg-amber-100 active:bg-amber-200 border border-amber-200 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-amber-300 cursor-pointer select-none"
+                    title="Aktuelle Aufgabe neu starten"
+                >
+                    <span aria-hidden="true">🔄</span>
+                    <span class="hidden sm:inline">Neu starten</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Fortschrittsbalken -->
+        <div
+            id="progress-container"
+            class="w-full h-3 bg-amber-100 rounded-full overflow-hidden shadow-inner"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="20"
+            aria-valuenow="0"
+            aria-label="Fortschritt"
+        >
+            <div
+                id="progress-bar"
+                class="h-full w-0 bg-amber-400 rounded-full transition-all duration-300 ease-out"
+            ></div>
+        </div>
+
+        <!-- Leseblatt-Auswahlleiste oben -->
+        <nav
+            aria-label="Leseblatt-Auswahl"
+            class="mt-2.5 bg-white/80 backdrop-blur-sm border border-amber-200/90 rounded-2xl px-2.5 py-2 sm:px-3.5 sm:py-2 shadow-sm"
+        >
+            <div class="flex flex-wrap items-center justify-center sm:justify-between gap-1.5">
+                <span class="text-xs sm:text-sm font-bold text-amber-900/80 hidden sm:inline mr-1">Leseblatt:</span>
+                <div id="sheet-selector" class="flex flex-wrap items-center justify-center gap-1.5 flex-1 sm:flex-none">
+                    <button type="button" data-sheet="Aa" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Aa</button>
+                    <button type="button" data-sheet="Ll" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Ll</button>
+                    <button type="button" data-sheet="Oo" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Oo</button>
+                    <button type="button" data-sheet="Tt" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Tt</button>
+                    <button type="button" data-sheet="Ss" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Ss</button>
+                    <button type="button" data-sheet="Ee" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Ee</button>
+                    <button type="button" data-sheet="Pp" class="sheet-btn px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Pp</button>
+                    <button type="button" data-sheet="Nn" class="sheet-btn sheet-btn-active px-2.5 sm:px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">Nn</button>
+                    <button type="button" data-sheet="ALL" class="sheet-btn sheet-btn-all px-3 py-1 rounded-full text-sm sm:text-base font-bold cursor-pointer select-none">🎲 Alle</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- "Wichtige Wörter"-Leiste (nur sichtbar im Modus "📖 Lesen", abhakbar beim Vorlesen!) -->
+        <div
+            id="important-words-bar"
+            class="hidden mt-2 bg-sky-50/90 border border-sky-200 rounded-2xl px-3 py-2 shadow-sm"
+        >
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                <span class="text-xs sm:text-sm font-bold text-sky-900 mr-1">💡 Wichtige Wörter:</span>
+                <div id="important-words-list" class="flex flex-wrap items-center justify-center gap-1.5"></div>
+            </div>
+        </div>
+
+        <!-- Belohnungs-Banner -->
+        <div class="min-h-[1.6rem] mt-1.5 flex items-center justify-center">
+            <div
+                id="celebration-banner"
+                class="hidden items-center gap-2 px-4 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs sm:text-base font-bold shadow-sm border border-emerald-200"
+            >
+                <span id="celebration-text">Super gemacht! 🎉</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- HAUPTBEREICH: Zentrale 3D-Spielautomaten-Trommel für alle 3 Aufgaben -->
+    <main class="flex-1 w-[94%] max-w-[700px] mx-auto py-1 flex items-center justify-center">
+        <div class="relative w-full">
+
+            <!-- Dynamisches Maskottchen oben am Rahmen (Biene / Glühbirne / Quatschmonster) -->
+            <div
+                id="mascot-container"
+                class="mascot-idle absolute -top-9 sm:-top-11 right-5 sm:right-8 z-30 pointer-events-none select-none"
+                aria-hidden="true"
+            >
+                <!-- 1. SVG-Biene (Silbenfliegen) -->
+                <svg id="mascot-bee" width="64" height="54" viewBox="0 0 64 54" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-12 h-10 sm:w-16 sm:h-14 drop-shadow-md">
+                    <ellipse class="bee-wing-left" cx="24" cy="14" rx="10" ry="7" fill="#E0F2FE" stroke="#38BDF8" stroke-width="2" opacity="0.9"/>
+                    <ellipse class="bee-wing-right" cx="38" cy="14" rx="10" ry="7" fill="#E0F2FE" stroke="#38BDF8" stroke-width="2" opacity="0.9"/>
+                    <path d="M51 31L59 33L51 36Z" fill="#1E293B"/>
+                    <ellipse cx="33" cy="32" rx="19" ry="13" fill="#FACC15" stroke="#1E293B" stroke-width="2.5"/>
+                    <path d="M27 20C25 26 25 38 27 44" stroke="#1E293B" stroke-width="4.5" stroke-linecap="round"/>
+                    <path d="M37 19.5C35 26 35 38 37 44.5" stroke="#1E293B" stroke-width="4.5" stroke-linecap="round"/>
+                    <path d="M46 23C44.5 28 44.5 36 46 41" stroke="#1E293B" stroke-width="3.5" stroke-linecap="round"/>
+                    <circle cx="19" cy="29" r="2.2" fill="#1E293B"/>
+                    <circle cx="20" cy="28.2" r="0.7" fill="#FFFFFF"/>
+                    <path d="M16 35C18 37.5 21 37.5 23 35" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                    <ellipse cx="22" cy="34" rx="2.2" ry="1.4" fill="#FB7185" opacity="0.65"/>
+                    <path d="M18 22C15 16 12 14 9 15" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="8.5" cy="15" r="2" fill="#1E293B"/>
+                    <path d="M22 20C20 14 18 11 15 11" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="14.5" cy="11" r="2" fill="#1E293B"/>
+                </svg>
+
+                <!-- 2. SVG-Glühbirne (Lesen – wie im "wichtige Wörter"-Kasten) -->
+                <svg id="mascot-bulb" width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" class="hidden w-12 h-12 sm:w-14 sm:h-14 drop-shadow-md">
+                    <path d="M28 5V9M11 12L14 15M45 12L42 15M7 27H11M45 27H49" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M28 13C20.268 13 14 19.268 14 27C14 31.8 16.4 35.9 20 38.4V42C20 43.1 20.9 44 22 44H34C35.1 44 36 43.1 36 42V38.4C39.6 35.9 42 31.8 42 27C42 19.268 35.732 13 28 13Z" fill="#FEF08A" stroke="#1E293B" stroke-width="2.5"/>
+                    <rect x="21.5" y="44" width="13" height="5" rx="2" fill="#94A3B8" stroke="#1E293B" stroke-width="2"/>
+                    <path d="M24 49H32" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="24" cy="26" r="1.8" fill="#1E293B"/>
+                    <circle cx="32" cy="26" r="1.8" fill="#1E293B"/>
+                    <path d="M24.5 31.5C26.5 33.5 29.5 33.5 31.5 31.5" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+
+                <!-- 3. SVG-Quatschmonster (Quatsch-Sätze – inspiriert vom Arbeitsblatt) -->
+                <svg id="mascot-monster" width="62" height="58" viewBox="0 0 62 58" fill="none" xmlns="http://www.w3.org/2000/svg" class="hidden w-12 h-12 sm:w-16 sm:h-14 drop-shadow-md">
+                    <path d="M20 16L15 8M42 16L47 8" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="14.5" cy="7.5" r="3" fill="#F472B6" stroke="#1E293B" stroke-width="2"/>
+                    <circle cx="47.5" cy="7.5" r="3" fill="#F472B6" stroke="#1E293B" stroke-width="2"/>
+                    <path d="M14 33C8 31 6 26 9 23" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M48 33C54 31 56 26 53 23" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M13 33C13 21 20 14 31 14C42 14 49 21 49 33C49 44 43 49 31 49C19 49 13 44 13 33Z" fill="#A855F7" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="24" cy="27" r="5" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+                    <circle cx="38" cy="27" r="5" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+                    <circle cx="25.5" cy="27" r="2.2" fill="#1E293B"/>
+                    <circle cx="36.5" cy="27" r="2.2" fill="#1E293B"/>
+                    <path d="M22 37C25 42 37 42 40 37Z" fill="#1E293B"/>
+                    <path d="M26 37H29V39.5L26 39V37Z" fill="#FFFFFF"/>
+                    <path d="M33 37H36V39L33 39.5V37Z" fill="#FFFFFF"/>
+                    <path d="M23 49V54M39 49V54" stroke="#1E293B" stroke-width="3.5" stroke-linecap="round"/>
+                </svg>
+            </div>
+
+            <!-- 3D-Spielautomaten-Rahmen -->
+            <div id="slot-frame" class="slot-frame slot-frame-silben rounded-[2rem] sm:rounded-[2.4rem] p-3 sm:p-4 relative">
+
+                <!-- Linker Markierungspfeil -->
+                <div class="absolute left-0.5 sm:left-1 top-1/2 -translate-y-1/2 z-20 pointer-events-none" aria-hidden="true">
+                    <svg width="24" height="32" viewBox="0 0 24 32" class="w-5 h-7 sm:w-6 sm:h-8 drop-shadow">
+                        <polygon points="2,3 22,16 2,29" fill="#EF4444" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+
+                <!-- Rechter Markierungspfeil -->
+                <div class="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 z-20 pointer-events-none" aria-hidden="true">
+                    <svg width="24" height="32" viewBox="0 0 24 32" class="w-5 h-7 sm:w-6 sm:h-8 drop-shadow">
+                        <polygon points="22,3 2,16 22,29" fill="#EF4444" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+
+                <!-- Inneres Walzen-Sichtfenster -->
+                <div
+                    id="slot-window"
+                    class="slot-window w-full h-[225px] sm:h-[275px] md:h-[295px] rounded-[1.5rem] sm:rounded-[1.9rem] relative overflow-hidden flex items-center justify-center"
+                >
+                    <!-- Startzustand -->
+                    <div id="start-state" class="flex flex-col items-center text-center gap-2 sm:gap-2.5 px-6 z-10">
+                        <span id="start-badge" class="inline-flex items-center px-3 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs sm:text-sm font-bold">
+                            48 Silben bereit
+                        </span>
+                        <p id="start-title" class="text-2xl sm:text-4xl font-bold text-slate-800">Blatt Nn</p>
+                        <p id="start-subtitle" class="text-sm sm:text-base text-slate-500 max-w-md">
+                            Bereit? Drücke unten auf den blauen Knopf!
+                        </p>
+                        <button
+                            id="jump-nn-btn"
+                            type="button"
+                            class="hidden mt-1 px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow cursor-pointer"
+                        >
+                            Zu Blatt Nn wechseln →
+                        </button>
+                    </div>
+
+                    <!-- Walzen-Container -->
+                    <div id="reel-container" class="hidden absolute inset-0 overflow-hidden z-10">
+                        <div id="reel-strip" class="w-full will-change-transform"></div>
+                    </div>
+
+                    <!-- Zylindrischer 3D-Schattenverlauf -->
+                    <div class="slot-cylinder-overlay absolute inset-0 z-20 rounded-[1.5rem] sm:rounded-[1.9rem]"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- FUSSBEREICH: Aktions-Buttons + 3 Aufgaben-Tabs ganz unten -->
+    <footer class="w-[94%] max-w-[700px] mx-auto pt-2 pb-3 sm:pb-5 space-y-3">
+        <!-- Zeile 1: Zurück ("Letzte") & Haupt-Button -->
+        <div class="flex items-stretch gap-3">
+            <button
+                id="prev-btn"
+                type="button"
+                disabled
+                class="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl bg-amber-100 hover:bg-amber-200 active:bg-amber-300 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none text-slate-800 text-sm sm:text-lg font-bold shadow-[0_4px_0_rgba(217,119,6,0.28)] transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-amber-200 cursor-pointer select-none shrink-0"
+                title="Zurück"
+            >
+                <span class="text-xl sm:text-2xl leading-none" aria-hidden="true">⬅️</span>
+                <span>Letzte</span>
+            </button>
+
+            <button
+                id="next-btn"
+                type="button"
+                class="flex-1 py-3.5 sm:py-4 px-5 sm:px-8 rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none text-white text-xl sm:text-3xl font-bold shadow-[0_6px_0_#1D4ED8,0_10px_24px_-6px_rgba(37,99,235,0.5)] transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-blue-300 cursor-pointer select-none"
+            >
+                Los geht's!
+            </button>
+        </div>
+
+        <!-- Zeile 2: Die 3 Aufgaben-Tabs (Lesen / Silbenfliegen / Quatschmonster) -->
+        <nav aria-label="Aufgaben-Auswahl" class="grid grid-cols-3 gap-2 sm:gap-3 pt-0.5">
+            <button
+                type="button"
+                data-task="lesen"
+                class="task-tab relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 rounded-2xl text-xs sm:text-base font-bold cursor-pointer select-none"
+            >
+                <span class="text-lg sm:text-xl leading-none" aria-hidden="true">📖</span>
+                <span>Lesen</span>
+                <span data-done-badge="lesen" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white text-xs items-center justify-center shadow">✓</span>
+            </button>
+
+            <button
+                type="button"
+                data-task="silben"
+                class="task-tab task-tab-active-silben relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 rounded-2xl text-xs sm:text-base font-bold cursor-pointer select-none"
+            >
+                <span class="text-lg sm:text-xl leading-none" aria-hidden="true">🐝</span>
+                <span>Silbenfliegen</span>
+                <span data-done-badge="silben" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white text-xs items-center justify-center shadow">✓</span>
+            </button>
+
+            <button
+                type="button"
+                data-task="quatsch"
+                class="task-tab relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 rounded-2xl text-xs sm:text-base font-bold cursor-pointer select-none"
+            >
+                <span class="text-lg sm:text-xl leading-none" aria-hidden="true">👾</span>
+                <span>Quatschmonster</span>
+                <span data-done-badge="quatsch" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white text-xs items-center justify-center shadow">✓</span>
+            </button>
+        </nav>
+    </footer>
+
+    <!-- SCROLLBARES CHANGELOG-POPUP (Overlay mit X-Button) -->
+    <div
+        id="changelog-modal"
+        class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm p-3 sm:p-5 items-center justify-center"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="changelog-modal-title"
+    >
+        <div
+            id="changelog-dialog"
+            class="animate-modal-in w-full max-w-[680px] max-h-[88dvh] flex flex-col rounded-[2rem] border-2 border-amber-300 shadow-2xl overflow-hidden"
+            style="background: linear-gradient(160deg, #FFFDF5 0%, #FEF6E4 48%, #EBF5FF 100%);"
+        >
+            <!-- Feste Kopfzeile mit Titel & großem X-Button -->
+            <div class="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6 sm:py-4 bg-white/90 backdrop-blur border-b border-amber-200 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl" aria-hidden="true">🐝</span>
+                    <div>
+                        <h2 id="changelog-modal-title" class="text-lg sm:text-2xl font-bold text-slate-900 leading-tight">
+                            Neuigkeiten &amp; Change Log
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Aktuelle Version: V2</p>
+                    </div>
+                </div>
+
+                <button
+                    id="changelog-close-btn"
+                    type="button"
+                    class="w-10 h-10 rounded-full bg-amber-100 hover:bg-amber-200 active:bg-amber-300 border border-amber-300 text-slate-800 text-xl font-bold flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer select-none shrink-0"
+                    title="Schließen"
+                    aria-label="Change Log schließen"
+                >
+                    ✕
+                </button>
+            </div>
+
+            <!-- Scrollbarer Inhalt mit allen Versionen -->
+            <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-4 sm:space-y-5">
+
+                <!-- VERSION 2 -->
+                <article class="changelog-card changelog-card-latest rounded-3xl p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-0.5 rounded-full bg-gradient-to-b from-blue-500 to-blue-600 text-white text-sm font-bold shadow-sm">
+                                V2
+                            </span>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                Alle 3 Aufgaben in einer App!
+                            </h3>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold">
+                            ✨ Aktuell
+                        </span>
+                    </div>
+
+                    <p class="text-sm sm:text-base text-slate-600 mb-3">
+                        Jetzt können alle Aufgaben der gedruckten Leseblätter – <strong>Lesen</strong>, <strong>Silbenfliegen</strong> und <strong>Quatschmonster</strong> – direkt über die 3D-Trommel geübt werden.
+                    </p>
+
+                    <ul class="space-y-2 text-sm sm:text-base text-slate-700">
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>3 Aufgaben-Tabs ganz unten:</strong> Schnelles Umschalten zwischen <strong>📖 Lesen</strong>, <strong>🐝 Silbenfliegen</strong> (Start-Tab) und <strong>👾 Quatschmonster</strong> für alle 8 Blätter (<em>Aa</em> bis <em>Nn</em>) &amp; <em>🎲 Alle</em>.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>💡 Wichtige Wörter zum Abhaken:</strong> Erscheinen im Modus <em>Lesen</em> als Chips über der Trommel und werden in den Sätzen sanft gelb markiert.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>Eigene Maskottchen, Farben &amp; Sounds:</strong> Schwebende <strong>Biene</strong> (Gold), leuchtende <strong>Glühbirne</strong> (Blau) und wackelndes <strong>Quatschmonster</strong> (Lila + Boing-Sound).</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>Erledigt-Häkchen &amp; Konfetti:</strong> Nach jeder geschafften Aufgabe gibt es Konfetti, Fanfare und ein grünes Häkchen (<strong>✓</strong>) am Tab.</span>
+                        </li>
+                    </ul>
+                </article>
+
+                <!-- VERSION 1.3 -->
+                <article class="changelog-card rounded-3xl p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-0.5 rounded-full bg-amber-400 text-slate-900 text-sm font-bold shadow-sm">
+                                V1.3
+                            </span>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                Neues Leseblatt „Nn“
+                            </h3>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
+                            🆕 Blatt Nn
+                        </span>
+                    </div>
+                    <ul class="space-y-1.5 text-sm sm:text-base text-slate-700">
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>Blatt Nn mit allen 48 Original-Silben</strong> 1:1 integriert und direkt als Startblatt aktiv.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>Zufalls-Mix „🎲 Alle“</strong> automatisch auf alle 8 Leseblätter erweitert.</span>
+                        </li>
+                    </ul>
+                </article>
+
+                <!-- VERSION 1.2 -->
+                <article class="changelog-card rounded-3xl p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-0.5 rounded-full bg-amber-400 text-slate-900 text-sm font-bold shadow-sm">
+                                V1.2
+                            </span>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                Vollständige Silbenlisten
+                            </h3>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
+                            📚 48er-Listen
+                        </span>
+                    </div>
+                    <p class="text-sm sm:text-base text-slate-600 mb-2">
+                        Alle Leseblätter (<em>Aa, Ll, Oo, Tt, Ss, Ee, Pp</em>) wurden auf exakt <strong>48 Originalfelder</strong> inklusive der genauen Übungswiederholungen vervollständigt.
+                    </p>
+                </article>
+
+                <!-- VERSION 1.1 -->
+                <article class="changelog-card rounded-3xl p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-0.5 rounded-full bg-amber-400 text-slate-900 text-sm font-bold shadow-sm">
+                                V1.1
+                            </span>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                Neue Erstklässler-Schriftart
+                            </h3>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
+                            🔤 Lesbarkeit
+                        </span>
+                    </div>
+                    <p class="text-sm sm:text-base text-slate-600 mb-3">
+                        Schriftart <strong>Mali</strong> (einstöckiges <em>a</em> + römisches <em>I</em>) kombiniert mit <strong>Atkinson Hyperlegible</strong> für einen klaren Schwinger beim kleinen <strong>l</strong>:
+                    </p>
+                    <div class="bg-gradient-to-b from-slate-100 via-white to-slate-100 border-2 border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-around gap-3 shadow-inner">
+                        <span class="demo-syllable text-2xl sm:text-3xl">I<span class="demo-letter-l">l</span></span>
+                        <span class="demo-syllable text-2xl sm:text-3xl"><span class="demo-letter-l">l</span>i</span>
+                        <span class="demo-syllable text-2xl sm:text-3xl">A<span class="demo-letter-l">l</span></span>
+                        <span class="demo-syllable text-2xl sm:text-3xl">Ia</span>
+                        <span class="demo-syllable text-2xl sm:text-3xl"><span class="demo-letter-l">l</span>a</span>
+                    </div>
+                </article>
+
+                <!-- VERSION 1.0 -->
+                <article class="changelog-card rounded-3xl p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-3 py-0.5 rounded-full bg-slate-200 text-slate-700 text-sm font-bold">
+                                V1.0
+                            </span>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                Start der Silben-Leseapp 🐝
+                            </h3>
+                        </div>
+                    </div>
+                    <p class="text-sm sm:text-base text-slate-600">
+                        Erstveröffentlichung mit 3D-Trommel, fliegender Biene, Web-Audio-Sounds, 20-Silben-Tagesziel, Konfetti-Belohnung, „Letzte“-Knopf und den Leseblättern <em>Aa</em> bis <em>Pp</em>.
+                    </p>
+                </article>
+
+            </div>
+
+            <!-- Fußzeile im Pop-up mit Zurück-Button -->
+            <div class="px-5 py-3 bg-white/90 border-t border-amber-200 flex items-center justify-end shrink-0">
+                <button
+                    id="changelog-footer-close-btn"
+                    type="button"
+                    class="px-5 py-2 rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm sm:text-base font-bold shadow-[0_4px_0_#1D4ED8] transition-all active:translate-y-0.5 cursor-pointer select-none"
+                >
+                    Weiterlesen 🐝
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            /**
+             * Zentrale Leseblatt-Datenbank:
+             * Alle 8 Leseblätter (Aa–Nn) komplett mit Silben, wichtigen Wörtern,
+             * Lesesätzen und Quatsch-Sätzen aus dem PDF.
+             */
+            const SHEETS = {
+                Aa: {
+                    syllables: ["Ma","Mi","Im","Am","am","mi","im","ma","Ai","Ma","mi","Ia","am","im","Ai","Mi","ma","am","ia","Ma","Mi","mi","Am","Im","ai","Ma","Am","im","ia","Mi","Im","am","ma","Ai","im","mi","Im","am","mi","Ia","im","Am","ai","Im","ia","Mi","ma","am"],
+                    importantWords: ["Mama", "am", "im"],
+                    sentences: [
+                        "Mama im 🖼️.",
+                        "Mimi am 🖼️.",
+                        "Mia im 🖼️.",
+                        "Immi am 🖼️.",
+                        "Mami 🖼️.",
+                        "Mia 🖼️."
+                    ],
+                    quatsch: [
+                        "Mima ami mim",
+                        "Aimim ami mi",
+                        "ami lam maimi",
+                        "Imamia imimi"
+                    ]
+                },
+                Ll: {
+                    syllables: ["Al","il","Im","Am","am","li","il","ma","Ai","Ma","mi","La","am","im","Li","Mi","la","am","ia","Ma","Mi","mi","Am","Im","ai","Ma","Am","im","ia","Mi","Im","am","ma","il","im","mi","La","am","mi","la","im","Am","ai","Li","ia","Mi","ma","am"],
+                    importantWords: ["Lama", "mal", "lila", "Ali"],
+                    sentences: [
+                        "Ali im 🖼️.",
+                        "Lia im lila 🖼️.",
+                        "Mama im 🖼️.",
+                        "Lama am 🖼️.",
+                        "Mami im 🖼️."
+                    ],
+                    quatsch: [
+                        "Lali mali ila",
+                        "Lama lila",
+                        "ma li la mi am",
+                        "ami ima ma",
+                        "Lila Lama",
+                        "lami lima mal"
+                    ]
+                },
+                Oo: {
+                    syllables: ["lo","la","li","mi","ma","mo","ol","il","al","io","ia","il","im","om","oi","oa","am","ai","Lo","La","Li","Mi","Ma","Mo","Ol","Il","Al","lo","la","Il","Im","Om","Oi","Oa","Am","Ai","mi","la","lo","al","Ma","im","om","Mo","ol","am","li","al"],
+                    importantWords: ["Mama", "Oma", "Omi", "Ali", "Lolli", "Mia"],
+                    sentences: [
+                        "Oma am Lama.",
+                        "Lila Lolli.",
+                        "Oli Limo.",
+                        "Lola Oma.",
+                        "Lama.",
+                        "Lila."
+                    ],
+                    quatsch: [
+                        "Ola mola mila",
+                        "Lamo mamo imo",
+                        "mimo alo maom",
+                        "Almim Malmi mo"
+                    ]
+                },
+                Tt: {
+                    syllables: ["mi","ti","li","ai","oi","ma","ta","la","ai","mo","to","lo","ao","im","it","il","ia","io","am","al","at","ao","ai","om","ol","ot","oi","oa","Mi","Ti","Li","Am","Om","To","Lo","Ma","It","La","Ol","Im","Ta","Mi","At","Ot","Mo","Am","Il","Al"],
+                    importantWords: ["mit", "toll", "alt", "malt"],
+                    sentences: [
+                        "Mama malt toll.",
+                        "Ali mit Lama.",
+                        "Oma mit Limo.",
+                        "Tim mit Lolli.",
+                        "Tom mit lila Lolli."
+                    ],
+                    quatsch: [
+                        "Lila Limo",
+                        "tomi oti timi",
+                        "tolli Lolli",
+                        "Tam tam tomi",
+                        "Lami Lomi Limi",
+                        "Omi malt Mama lila."
+                    ]
+                },
+                Ss: {
+                    syllables: ["mi","si","ti","li","ma","sa","ta","la","mo","so","to","lo","Mo","To","So","Lo","La","Ta","Sa","Ma","Li","Ti","Si","Mi","Os","As","ot","at","Is","it","mi","si","ti","li","ma","Sa","ta","La","Mo","So","To","Lo","Ma","Sa","Ti","Li","si","to"],
+                    importantWords: ["als", "so", "also", "los", "ist"],
+                    sentences: [
+                        "Oma ist alt.",
+                        "Mama isst Salami.",
+                        "Salat ist toll.",
+                        "Lisa malt so toll.",
+                        "Sams isst lila Lollis mit Limo."
+                    ],
+                    quatsch: [
+                        "Ali ist lila.",
+                        "Omas Lama isst Salami.",
+                        "Lila Salat ist toll."
+                    ]
+                },
+                Ee: {
+                    syllables: ["em","el","et","es","me","le","te","se","Em","El","Et","Es","Me","Le","Te","Se","eo","ea","Eo","Ea","to","so","mo","lo","Ma","La","Ta","Sa","mi","li","ti","si","im","il","it","is","ai","am","al","at","as","oi","om","ol","ot","os","Il","es"],
+                    importantWords: ["es", "alle", "Tee"],
+                    sentences: [
+                        "Emil ist am Sessel.",
+                        "Salat mit Tomate und Salami ist toll.",
+                        "Lisa ist am See.",
+                        "Esel mit Sattel.",
+                        "Elsa ist toll."
+                    ],
+                    quatsch: [
+                        "Lila Tomate.",
+                        "Esel essen Tee.",
+                        "Mama malt lila Salami."
+                    ]
+                },
+                Pp: {
+                    syllables: ["pi","pa","po","pe","ip","ap","op","ep","Pi","Pa","Po","Pe","Ip","Ap","Op","Ep","top","tap","tip","tep","sot","sit","sat","lat","Tam","Mep","Map","Lot","mil","sim","ola","elo","Ase","Ise","Pim","Pal","Ola","los","pes","mil","Pil","pap","alo","Pop","olt","ilt","Esi","lat"],
+                    importantWords: ["Papa", "Opa", "Mappe"],
+                    sentences: [
+                        "Opa malt Pappe lila.",
+                        "Papa ist Pilot.",
+                        "Elisa popelt im Sessel.",
+                        "Mama tastet Salat.",
+                        "Esel mit lila Popo."
+                    ],
+                    quatsch: [
+                        "Tati sami Mo bla Bli so",
+                        "Emmi Leo ti pipapi",
+                        "Popo pete Pa tata"
+                    ]
+                },
+                Nn: {
+                    syllables: ["ni","na","no","ne","in","an","on","en","Ni","Na","No","Ne","In","An","On","En","nis","nas","nos","nes","Nia","Nim","Nil","Nip","pin","pon","pan","Ten","tin","Tan","ton","lin","lan","Len","Sen","Son","san","sin","ina","oni","Ona","ani","eni","Ani","pes","pen","ine","Ami"],
+                    importantWords: ["in", "an", "nett", "Name", "lesen"],
+                    sentences: [
+                        "Alle lesen toll.",
+                        "Papas Name ist Ali.",
+                        "Nele ist nett.",
+                        "Sonne am See ist toll.",
+                        "Oma isst Ananas."
+                    ],
+                    quatsch: [
+                        "Popel in Alos Nase.",
+                        "Opa malt mit Pinseln lila Melonen.",
+                        "Inseln mit lila Enten."
+                    ]
+                }
+            };
+
+            // Automatisch kombinierte Listen für "🎲 Alle"
+            const ALL_DATA = {
+                syllables: Array.from(new Set(Object.values(SHEETS).flatMap(function (s) { return s.syllables; }))),
+                importantWords: Array.from(new Set(Object.values(SHEETS).flatMap(function (s) { return s.importantWords; }))),
+                sentences: Array.from(new Set(Object.values(SHEETS).flatMap(function (s) { return s.sentences; }))),
+                quatsch: Array.from(new Set(Object.values(SHEETS).flatMap(function (s) { return s.quatsch; })))
+            };
+
+            // Konfiguration je Aufgabe
+            const TASK_CONFIG = {
+                lesen: {
+                    icon: "📖",
+                    unitLabel: "Sätze",
+                    nextBtnText: "Nächster Satz 📖",
+                    frameClass: "slot-frame-lesen",
+                    tabActiveClass: "task-tab-active-lesen",
+                    progressColor: "bg-sky-500",
+                    spinMs: 900,
+                    fillerCount: 9,
+                    celebration: "Toll gelesen! Alle Sätze geschafft! 📖🎉"
+                },
+                silben: {
+                    icon: "🐝",
+                    unitLabel: "Silben",
+                    nextBtnText: "Nächste Silbe 🐝",
+                    frameClass: "slot-frame-silben",
+                    tabActiveClass: "task-tab-active-silben",
+                    progressColor: "bg-amber-400",
+                    spinMs: 1150,
+                    fillerCount: 16,
+                    celebration: "Super gemacht! 20 Silben geschafft! 🐝🎉"
+                },
+                quatsch: {
+                    icon: "👾",
+                    unitLabel: "Quatsch-Sätze",
+                    nextBtnText: "Nächster Quatsch 👾",
+                    frameClass: "slot-frame-quatsch",
+                    tabActiveClass: "task-tab-active-quatsch",
+                    progressColor: "bg-purple-500",
+                    spinMs: 950,
+                    fillerCount: 9,
+                    celebration: "Haha! Alle Quatsch-Sätze geschafft! 👾🎉"
+                }
+            };
+
+            // Anwendungszustand
+            let currentSheetKey = "Nn";
+            let currentTask = "silben"; // Startseite/Tab ist immer das Silbenfliegen mit der Biene
+            let deck = [];
+            let history = [];
+            let historyIndex = -1;
+            let count = 0;
+            let lastItem = null;
+            let isSpinning = false;
+            let hasCelebratedGoal = false;
+            let spinRafId = null;
+            let confettiRafId = null;
+            let completedTasks = {};
+
+            // DOM-Referenzen
+            const headerIconEl = document.getElementById("header-icon");
+            const counterValueEl = document.getElementById("counter-value");
+            const counterGoalLabelEl = document.getElementById("counter-goal-label");
+            const progressBarEl = document.getElementById("progress-bar");
+            const progressContainerEl = document.getElementById("progress-container");
+            const celebrationBannerEl = document.getElementById("celebration-banner");
+            const celebrationTextEl = document.getElementById("celebration-text");
+            const sheetSelectorEl = document.getElementById("sheet-selector");
+            const importantWordsBarEl = document.getElementById("important-words-bar");
+            const importantWordsListEl = document.getElementById("important-words-list");
+            const slotFrameEl = document.getElementById("slot-frame");
+            const slotWindowEl = document.getElementById("slot-window");
+            const startStateEl = document.getElementById("start-state");
+            const startBadgeEl = document.getElementById("start-badge");
+            const startTitleEl = document.getElementById("start-title");
+            const startSubtitleEl = document.getElementById("start-subtitle");
+            const jumpNnBtnEl = document.getElementById("jump-nn-btn");
+            const reelContainerEl = document.getElementById("reel-container");
+            const reelStripEl = document.getElementById("reel-strip");
+            const mascotContainerEl = document.getElementById("mascot-container");
+            const mascotBeeEl = document.getElementById("mascot-bee");
+            const mascotBulbEl = document.getElementById("mascot-bulb");
+            const mascotMonsterEl = document.getElementById("mascot-monster");
+            const prevBtnEl = document.getElementById("prev-btn");
+            const nextBtnEl = document.getElementById("next-btn");
+            const resetBtnEl = document.getElementById("reset-btn");
+            const soundBtnEl = document.getElementById("sound-btn");
+            const confettiCanvas = document.getElementById("confetti-canvas");
+            const taskButtons = document.querySelectorAll("button[data-task]");
+            const changelogBtnEl = document.getElementById("changelog-btn");
+            const changelogModalEl = document.getElementById("changelog-modal");
+            const changelogCloseBtnEl = document.getElementById("changelog-close-btn");
+            const changelogFooterCloseBtnEl = document.getElementById("changelog-footer-close-btn");
+
+            /**
+             * Changelog-Pop-up öffnen / schließen
+             */
+            function isChangelogOpen() {
+                return !changelogModalEl.classList.contains("hidden");
+            }
+
+            function openChangelogModal() {
+                SoundEngine.playSoftPop(true);
+                changelogModalEl.classList.remove("hidden");
+                changelogModalEl.classList.add("flex");
+            }
+
+            function closeChangelogModal() {
+                if (!isChangelogOpen()) return;
+                SoundEngine.playSoftPop(false);
+                changelogModalEl.classList.add("hidden");
+                changelogModalEl.classList.remove("flex");
+            }
+
+            /**
+             * Synthetische Web Audio API Sound-Engine (komplett in try/catch gekapselt)
+             */
+            const SoundEngine = {
+                ctx: null,
+                enabled: true,
+
+                ensureContext() {
+                    if (!this.enabled) return null;
+                    try {
+                        if (!this.ctx) {
+                            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                            if (!AudioCtx) return null;
+                            this.ctx = new AudioCtx();
+                        }
+                        if (this.ctx.state === "suspended") {
+                            this.ctx.resume().catch(function () {});
+                        }
+                        return this.ctx;
+                    } catch (err) {
+                        return null;
+                    }
+                },
+
+                playBeeBuzz(durationSec) {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const lfo = ctx.createOscillator();
+                        const lfoGain = ctx.createGain();
+                        const filter = ctx.createBiquadFilter();
+                        const mainGain = ctx.createGain();
+
+                        osc.type = "sawtooth";
+                        osc.frequency.setValueAtTime(165, now);
+                        osc.frequency.linearRampToValueAtTime(195, now + durationSec * 0.45);
+                        osc.frequency.linearRampToValueAtTime(150, now + durationSec);
+
+                        lfo.type = "sine";
+                        lfo.frequency.setValueAtTime(22, now);
+                        lfoGain.gain.setValueAtTime(12, now);
+
+                        filter.type = "lowpass";
+                        filter.frequency.setValueAtTime(520, now);
+
+                        mainGain.gain.setValueAtTime(0.001, now);
+                        mainGain.gain.linearRampToValueAtTime(0.05, now + 0.08);
+                        mainGain.gain.setValueAtTime(0.045, now + durationSec * 0.72);
+                        mainGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+                        lfo.connect(lfoGain);
+                        lfoGain.connect(osc.frequency);
+                        osc.connect(filter);
+                        filter.connect(mainGain);
+                        mainGain.connect(ctx.destination);
+
+                        osc.start(now);
+                        lfo.start(now);
+                        osc.stop(now + durationSec + 0.02);
+                        lfo.stop(now + durationSec + 0.02);
+                    } catch (err) {}
+                },
+
+                playMonsterBoing() {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "sine";
+                        osc.frequency.setValueAtTime(220, now);
+                        osc.frequency.exponentialRampToValueAtTime(480, now + 0.14);
+                        osc.frequency.exponentialRampToValueAtTime(260, now + 0.28);
+                        osc.frequency.exponentialRampToValueAtTime(410, now + 0.42);
+
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.48);
+                    } catch (err) {}
+                },
+
+                playReelClick() {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "triangle";
+                        osc.frequency.setValueAtTime(760, now);
+                        osc.frequency.exponentialRampToValueAtTime(240, now + 0.025);
+                        gain.gain.setValueAtTime(0.05, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.035);
+                    } catch (err) {}
+                },
+
+                playLandPling() {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const notes = [587.33, 880];
+                        notes.forEach(function (freq, idx) {
+                            const osc = ctx.createOscillator();
+                            const gain = ctx.createGain();
+                            const start = now + idx * 0.06;
+                            osc.type = "sine";
+                            osc.frequency.setValueAtTime(freq, start);
+                            gain.gain.setValueAtTime(0.001, start);
+                            gain.gain.linearRampToValueAtTime(0.13, start + 0.015);
+                            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.26);
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            osc.start(start);
+                            osc.stop(start + 0.28);
+                        });
+                    } catch (err) {}
+                },
+
+                playFanfare() {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const melody = [
+                            { freq: 523.25, time: 0.0, dur: 0.16 },
+                            { freq: 659.25, time: 0.15, dur: 0.16 },
+                            { freq: 783.99, time: 0.30, dur: 0.42 }
+                        ];
+                        melody.forEach(function (note) {
+                            const osc = ctx.createOscillator();
+                            const gain = ctx.createGain();
+                            const start = now + note.time;
+                            osc.type = "triangle";
+                            osc.frequency.setValueAtTime(note.freq, start);
+                            gain.gain.setValueAtTime(0.001, start);
+                            gain.gain.linearRampToValueAtTime(0.15, start + 0.02);
+                            gain.gain.exponentialRampToValueAtTime(0.001, start + note.dur);
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            osc.start(start);
+                            osc.stop(start + note.dur + 0.03);
+                        });
+                    } catch (err) {}
+                },
+
+                playSoftPop(ascending) {
+                    const ctx = this.ensureContext();
+                    if (!ctx) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "sine";
+                        if (ascending) {
+                            osc.frequency.setValueAtTime(480, now);
+                            osc.frequency.exponentialRampToValueAtTime(720, now + 0.07);
+                        } else {
+                            osc.frequency.setValueAtTime(420, now);
+                            osc.frequency.exponentialRampToValueAtTime(280, now + 0.08);
+                        }
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.1, now + 0.012);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.1);
+                    } catch (err) {}
+                }
+            };
+
+            function getSheetData() {
+                if (currentSheetKey === "ALL") return ALL_DATA;
+                return SHEETS[currentSheetKey] || SHEETS.Nn;
+            }
+
+            function getCurrentPool() {
+                const data = getSheetData();
+                if (currentTask === "lesen") return data.sentences;
+                if (currentTask === "quatsch") return data.quatsch;
+                return data.syllables;
+            }
+
+            function getCurrentGoal() {
+                if (currentTask === "silben") return 20;
+                const pool = getCurrentPool();
+                return pool.length > 0 ? pool.length : 1;
+            }
+
+            function shuffleArray(array) {
+                const copy = array.slice();
+                for (let i = copy.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    const temp = copy[i];
+                    copy[i] = copy[j];
+                    copy[j] = temp;
+                }
+                return copy;
+            }
+
+            function refillDeck() {
+                const pool = getCurrentPool();
+                deck = shuffleArray(pool);
+                if (lastItem !== null && deck.length > 1 && deck[deck.length - 1] === lastItem) {
+                    const temp = deck[0];
+                    deck[0] = deck[deck.length - 1];
+                    deck[deck.length - 1] = temp;
+                }
+            }
+
+            function appendFormattedText(parentEl, text) {
+                for (let i = 0; i < text.length; i++) {
+                    const ch = text[i];
+                    if (ch === "l") {
+                        const lSpan = document.createElement("span");
+                        lSpan.className = "letter-l";
+                        lSpan.textContent = "l";
+                        parentEl.appendChild(lSpan);
+                    } else {
+                        parentEl.appendChild(document.createTextNode(ch));
+                    }
+                }
+            }
+
+            function createReelItem(text, heightPx) {
+                const item = document.createElement("div");
+                item.className = "w-full flex items-center justify-center px-5 sm:px-8";
+                item.style.height = heightPx + "px";
+
+                const span = document.createElement("span");
+                span.className = currentTask === "silben" ? "syllable-text" : "sentence-text";
+
+                if (currentTask === "lesen") {
+                    const importantWords = getSheetData().importantWords.map(function (w) { return w.toLowerCase(); });
+                    const tokens = text.split(/(\s+)/);
+
+                    tokens.forEach(function (token) {
+                        const cleanWord = token.replace(/[.,!?;:]/g, "").toLowerCase();
+                        if (cleanWord && importantWords.indexOf(cleanWord) !== -1) {
+                            const hitSpan = document.createElement("span");
+                            hitSpan.className = "important-word-hit";
+                            appendFormattedText(hitSpan, token);
+                            span.appendChild(hitSpan);
+                        } else {
+                            appendFormattedText(span, token);
+                        }
+                    });
+                } else {
+                    appendFormattedText(span, text);
+                }
+
+                item.appendChild(span);
+                return item;
+            }
+
+            function renderImportantWordsBar() {
+                const words = getSheetData().importantWords;
+                if (currentTask !== "lesen" || words.length === 0) {
+                    importantWordsBarEl.classList.add("hidden");
+                    return;
+                }
+
+                importantWordsListEl.innerHTML = "";
+                words.forEach(function (word) {
+                    const chip = document.createElement("button");
+                    chip.type = "button";
+                    chip.className = "word-chip px-3 py-0.5 sm:py-1 rounded-full bg-white hover:bg-amber-50 border-2 border-sky-200 text-slate-800 text-sm sm:text-base font-bold cursor-pointer select-none shadow-sm";
+                    chip.title = "Antippen, wenn gelesen!";
+                    appendFormattedText(chip, word);
+
+                    chip.addEventListener("click", function () {
+                        const isDone = chip.classList.toggle("word-chip-done");
+                        SoundEngine.playSoftPop(isDone);
+                    });
+
+                    importantWordsListEl.appendChild(chip);
+                });
+
+                importantWordsBarEl.classList.remove("hidden");
+            }
+
+            function updateThemeAndTaskUI() {
+                const cfg = TASK_CONFIG[currentTask];
+                headerIconEl.textContent = cfg.icon;
+
+                slotFrameEl.classList.remove("slot-frame-silben", "slot-frame-lesen", "slot-frame-quatsch");
+                slotFrameEl.classList.add(cfg.frameClass);
+
+                mascotBeeEl.classList.toggle("hidden", currentTask !== "silben");
+                mascotBulbEl.classList.toggle("hidden", currentTask !== "lesen");
+                mascotMonsterEl.classList.toggle("hidden", currentTask !== "quatsch");
+
+                taskButtons.forEach(function (btn) {
+                    const key = btn.getAttribute("data-task");
+                    const isActive = key === currentTask;
+                    btn.classList.remove("task-tab-active-lesen", "task-tab-active-silben", "task-tab-active-quatsch");
+                    btn.setAttribute("aria-pressed", String(isActive));
+                    if (isActive) {
+                        btn.classList.add(TASK_CONFIG[key].tabActiveClass);
+                    }
+
+                    const badge = btn.querySelector("[data-done-badge]");
+                    if (badge) {
+                        const doneKey = currentSheetKey + "_" + key;
+                        const isDone = Boolean(completedTasks[doneKey]);
+                        badge.classList.toggle("hidden", !isDone);
+                        badge.classList.toggle("inline-flex", isDone);
+                    }
+                });
+
+                renderImportantWordsBar();
+            }
+
+            function updateProgressUI() {
+                const goal = getCurrentGoal();
+                const cfg = TASK_CONFIG[currentTask];
+
+                counterValueEl.textContent = String(count);
+                counterGoalLabelEl.textContent = "/ " + goal + " " + cfg.unitLabel;
+
+                const clamped = Math.min(count, goal);
+                const percent = goal > 0 ? (clamped / goal) * 100 : 0;
+
+                progressBarEl.style.width = percent + "%";
+                progressContainerEl.setAttribute("aria-valuemax", String(goal));
+                progressContainerEl.setAttribute("aria-valuenow", String(clamped));
+
+                progressBarEl.classList.remove("bg-amber-400", "bg-sky-500", "bg-purple-500", "bg-emerald-500");
+                if (count >= goal && getCurrentPool().length > 0) {
+                    progressBarEl.classList.add("bg-emerald-500");
+                } else {
+                    progressBarEl.classList.add(cfg.progressColor);
+                }
+            }
+
+            function updateButtonsUI() {
+                const hasItems = getCurrentPool().length > 0;
+                prevBtnEl.disabled = isSpinning || historyIndex <= 0;
+                nextBtnEl.disabled = isSpinning || !hasItems;
+            }
+
+            function updateStartStateText() {
+                const pool = getCurrentPool();
+                const sheetLabel = currentSheetKey === "ALL" ? "Alle 🎲" : "Blatt " + currentSheetKey;
+                const taskLabel = currentTask === "lesen" ? "Lesen 📖" : (currentTask === "quatsch" ? "Quatschmonster 👾" : "Silbenfliegen 🐝");
+
+                if (pool.length === 0) {
+                    startBadgeEl.textContent = "Noch nicht eingetragen";
+                    startTitleEl.textContent = sheetLabel + " · " + taskLabel;
+                    startSubtitleEl.textContent = "Für dieses Blatt sind noch keine Sätze hinterlegt.";
+                    jumpNnBtnEl.classList.remove("hidden");
+                    return;
+                }
+
+                jumpNnBtnEl.classList.add("hidden");
+                startTitleEl.textContent = sheetLabel + " · " + taskLabel;
+                if (currentTask === "silben") {
+                    startBadgeEl.textContent = pool.length + " Silben bereit";
+                    startSubtitleEl.textContent = "Bereit zum Silbenfliegen? Drücke unten auf den blauen Knopf!";
+                } else if (currentTask === "lesen") {
+                    startBadgeEl.textContent = pool.length + " Sätze bereit";
+                    startSubtitleEl.textContent = "Tippe oben die wichtigen Wörter an oder drehe direkt den ersten Satz!";
+                } else {
+                    startBadgeEl.textContent = pool.length + " Quatsch-Sätze bereit";
+                    startSubtitleEl.textContent = "Bereit für Quatsch? Drücke auf den blauen Knopf!";
+                }
+            }
+
+            function updateSheetButtonsUI() {
+                const buttons = sheetSelectorEl.querySelectorAll("button[data-sheet]");
+                buttons.forEach(function (btn) {
+                    const key = btn.getAttribute("data-sheet");
+                    const isActive = key === currentSheetKey;
+                    const isAll = key === "ALL";
+                    btn.classList.remove("sheet-btn-active", "sheet-btn-all-active");
+                    btn.setAttribute("aria-pressed", String(isActive));
+                    if (isActive) {
+                        btn.classList.add(isAll ? "sheet-btn-all-active" : "sheet-btn-active");
+                    }
+                });
+            }
+
+            function triggerMascotAction() {
+                mascotContainerEl.classList.remove("mascot-idle", "mascot-flying", "mascot-wiggle", "mascot-glow");
+                void mascotContainerEl.offsetWidth;
+                if (currentTask === "silben") {
+                    mascotContainerEl.classList.add("mascot-flying");
+                } else if (currentTask === "quatsch") {
+                    mascotContainerEl.classList.add("mascot-wiggle");
+                } else {
+                    mascotContainerEl.classList.add("mascot-glow");
+                }
+            }
+
+            function resetMascotIdle() {
+                mascotContainerEl.classList.remove("mascot-flying", "mascot-wiggle", "mascot-glow");
+                mascotContainerEl.classList.add("mascot-idle");
+            }
+
+            function launchConfetti() {
+                try {
+                    if (confettiRafId !== null) {
+                        cancelAnimationFrame(confettiRafId);
+                        confettiRafId = null;
+                    }
+                    const ctx = confettiCanvas.getContext("2d");
+                    if (!ctx) return;
+
+                    confettiCanvas.width = window.innerWidth;
+                    confettiCanvas.height = window.innerHeight;
+                    confettiCanvas.classList.remove("hidden");
+
+                    const colors = ["#F59E0B", "#3B82F6", "#10B981", "#EC4899", "#8B5CF6", "#EF4444"];
+                    const particles = [];
+                    for (let i = 0; i < 95; i++) {
+                        particles.push({
+                            x: Math.random() * confettiCanvas.width,
+                            y: -20 - Math.random() * 180,
+                            vx: (Math.random() - 0.5) * 4.5,
+                            vy: 2.8 + Math.random() * 4.2,
+                            size: 6 + Math.random() * 7,
+                            color: colors[Math.floor(Math.random() * colors.length)],
+                            rot: Math.random() * Math.PI * 2,
+                            vRot: (Math.random() - 0.5) * 0.22
+                        });
+                    }
+
+                    const startTime = performance.now();
+                    const maxDuration = 2600;
+
+                    function animateConfetti(now) {
+                        const elapsed = now - startTime;
+                        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+                        let activeCount = 0;
+                        const fadeAlpha = elapsed > 1800 ? Math.max(0, 1 - (elapsed - 1800) / 800) : 1;
+
+                        for (let i = 0; i < particles.length; i++) {
+                            const p = particles[i];
+                            p.x += p.vx;
+                            p.y += p.vy;
+                            p.vy += 0.06;
+                            p.rot += p.vRot;
+                            if (p.y < confettiCanvas.height + 30) {
+                                activeCount++;
+                                ctx.save();
+                                ctx.globalAlpha = fadeAlpha;
+                                ctx.translate(p.x, p.y);
+                                ctx.rotate(p.rot);
+                                ctx.fillStyle = p.color;
+                                ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                                ctx.restore();
+                            }
+                        }
+
+                        if (activeCount > 0 && elapsed < maxDuration) {
+                            confettiRafId = requestAnimationFrame(animateConfetti);
+                        } else {
+                            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                            confettiCanvas.classList.add("hidden");
+                            confettiRafId = null;
+                        }
+                    }
+
+                    confettiRafId = requestAnimationFrame(animateConfetti);
+                } catch (err) {
+                    confettiCanvas.classList.add("hidden");
+                }
+            }
+
+            function celebrateGoal() {
+                completedTasks[currentSheetKey + "_" + currentTask] = true;
+                updateThemeAndTaskUI();
+
+                celebrationTextEl.textContent = TASK_CONFIG[currentTask].celebration;
+                celebrationBannerEl.classList.remove("hidden");
+                celebrationBannerEl.classList.add("inline-flex", "animate-banner-in");
+                SoundEngine.playFanfare();
+                launchConfetti();
+            }
+
+            function cancelActiveSpin() {
+                if (spinRafId !== null) {
+                    cancelAnimationFrame(spinRafId);
+                    spinRafId = null;
+                }
+                isSpinning = false;
+            }
+
+            function showNextItem() {
+                const pool = getCurrentPool();
+                if (isSpinning || pool.length === 0) return;
+
+                const cfg = TASK_CONFIG[currentTask];
+                const previousText = historyIndex >= 0 ? history[historyIndex] : null;
+                let nextText;
+
+                if (historyIndex < history.length - 1) {
+                    historyIndex += 1;
+                    nextText = history[historyIndex];
+                } else {
+                    if (deck.length === 0) {
+                        refillDeck();
+                    }
+                    if (lastItem !== null && deck.length > 1 && deck[deck.length - 1] === lastItem) {
+                        for (let i = deck.length - 2; i >= 0; i--) {
+                            if (deck[i] !== lastItem) {
+                                const tmp = deck[deck.length - 1];
+                                deck[deck.length - 1] = deck[i];
+                                deck[i] = tmp;
+                                break;
+                            }
+                        }
+                    }
+                    nextText = deck.pop();
+                    history.push(nextText);
+                    historyIndex = history.length - 1;
+                    count = history.length;
+                }
+
+                lastItem = nextText;
+                isSpinning = true;
+
+                if (!startStateEl.classList.contains("hidden")) {
+                    startStateEl.classList.add("hidden");
+                    reelContainerEl.classList.remove("hidden");
+                    nextBtnEl.textContent = cfg.nextBtnText;
+                }
+
+                updateButtonsUI();
+                updateProgressUI();
+
+                triggerMascotAction();
+                if (currentTask === "silben") {
+                    SoundEngine.playBeeBuzz(cfg.spinMs / 1000);
+                } else if (currentTask === "quatsch") {
+                    SoundEngine.playMonsterBoing();
+                } else {
+                    SoundEngine.playSoftPop(true);
+                }
+
+                const itemHeight = slotWindowEl.clientHeight || 260;
+
+                const spinItems = [nextText];
+                let prevAdded = nextText;
+
+                for (let i = 0; i < cfg.fillerCount; i++) {
+                    let candidate = pool[Math.floor(Math.random() * pool.length)];
+                    if (pool.length > 1 && (candidate === prevAdded || (i === cfg.fillerCount - 1 && candidate === previousText))) {
+                        candidate = pool[(pool.indexOf(candidate) + 1) % pool.length];
+                    }
+                    spinItems.push(candidate);
+                    prevAdded = candidate;
+                }
+
+                if (previousText !== null) {
+                    spinItems.push(previousText);
+                }
+
+                reelStripEl.innerHTML = "";
+                const fragment = document.createDocumentFragment();
+                for (let i = 0; i < spinItems.length; i++) {
+                    fragment.appendChild(createReelItem(spinItems[i], itemHeight));
+                }
+                reelStripEl.appendChild(fragment);
+
+                const totalSteps = spinItems.length - 1;
+                const startY = -totalSteps * itemHeight;
+                reelStripEl.style.transform = "translate3d(0, " + startY + "px, 0)";
+
+                const startTime = performance.now();
+                let lastClickStep = totalSteps;
+
+                function stepAnimation(now) {
+                    const elapsed = now - startTime;
+                    const progress = Math.min(elapsed / cfg.spinMs, 1);
+                    const eased = 1 - Math.pow(1 - progress, 4);
+                    const currentY = startY * (1 - eased);
+
+                    reelStripEl.style.transform = "translate3d(0, " + currentY + "px, 0)";
+
+                    const currentStep = Math.floor(Math.abs(currentY) / itemHeight);
+                    if (currentStep < lastClickStep && currentStep > 0) {
+                        lastClickStep = currentStep;
+                        SoundEngine.playReelClick();
+                    }
+
+                    if (progress < 1) {
+                        spinRafId = requestAnimationFrame(stepAnimation);
+                    } else {
+                        spinRafId = null;
+                        reelStripEl.style.transform = "translate3d(0, 0px, 0)";
+
+                        reelStripEl.innerHTML = "";
+                        const landedItem = createReelItem(nextText, itemHeight);
+                        landedItem.classList.add("animate-land-pop");
+                        reelStripEl.appendChild(landedItem);
+
+                        isSpinning = false;
+                        resetMascotIdle();
+                        SoundEngine.playLandPling();
+                        updateButtonsUI();
+
+                        const goal = getCurrentGoal();
+                        if (count === goal && !hasCelebratedGoal) {
+                            hasCelebratedGoal = true;
+                            celebrateGoal();
+                        }
+                    }
+                }
+
+                spinRafId = requestAnimationFrame(stepAnimation);
+            }
+
+            function showPreviousItem() {
+                if (isSpinning || historyIndex <= 0) return;
+
+                historyIndex -= 1;
+                const prevText = history[historyIndex];
+                lastItem = prevText;
+
+                SoundEngine.playSoftPop(false);
+
+                const itemHeight = slotWindowEl.clientHeight || 260;
+                reelStripEl.style.transform = "translate3d(0, 0px, 0)";
+                reelStripEl.innerHTML = "";
+
+                const item = createReelItem(prevText, itemHeight);
+                item.classList.add("animate-slide-back");
+                reelStripEl.appendChild(item);
+
+                updateButtonsUI();
+            }
+
+            function resetCurrentTask() {
+                cancelActiveSpin();
+                resetMascotIdle();
+
+                history = [];
+                historyIndex = -1;
+                count = 0;
+                lastItem = null;
+                hasCelebratedGoal = false;
+
+                refillDeck();
+
+                reelContainerEl.classList.add("hidden");
+                reelStripEl.innerHTML = "";
+                reelStripEl.style.transform = "translate3d(0, 0px, 0)";
+
+                updateThemeAndTaskUI();
+                updateStartStateText();
+                startStateEl.classList.remove("hidden");
+                nextBtnEl.textContent = "Los geht's!";
+
+                celebrationBannerEl.classList.add("hidden");
+                celebrationBannerEl.classList.remove("inline-flex", "animate-banner-in");
+
+                updateProgressUI();
+                updateButtonsUI();
+            }
+
+            function selectSheet(sheetKey) {
+                if (!sheetKey || (sheetKey !== "ALL" && !SHEETS[sheetKey])) return;
+                currentSheetKey = sheetKey;
+                SoundEngine.playSoftPop(true);
+                updateSheetButtonsUI();
+                resetCurrentTask();
+            }
+
+            function selectTask(taskKey) {
+                if (!TASK_CONFIG[taskKey] || taskKey === currentTask) return;
+                currentTask = taskKey;
+                SoundEngine.playSoftPop(true);
+                resetCurrentTask();
+            }
+
+            function toggleSound() {
+                SoundEngine.enabled = !SoundEngine.enabled;
+                soundBtnEl.textContent = SoundEngine.enabled ? "🔊" : "🔇";
+                soundBtnEl.setAttribute("aria-pressed", String(SoundEngine.enabled));
+                if (SoundEngine.enabled) {
+                    SoundEngine.playSoftPop(true);
+                }
+            }
+
+            function handleResize() {
+                if (isSpinning || reelContainerEl.classList.contains("hidden")) return;
+                const firstChild = reelStripEl.firstElementChild;
+                if (firstChild) {
+                    const itemHeight = slotWindowEl.clientHeight || 260;
+                    firstChild.style.height = itemHeight + "px";
+                }
+            }
+
+            // Event-Listener
+            nextBtnEl.addEventListener("click", showNextItem);
+            prevBtnEl.addEventListener("click", showPreviousItem);
+            resetBtnEl.addEventListener("click", function () {
+                SoundEngine.playSoftPop(false);
+                resetCurrentTask();
+            });
+            soundBtnEl.addEventListener("click", toggleSound);
+            jumpNnBtnEl.addEventListener("click", function () {
+                selectSheet("Nn");
+            });
+
+            // Changelog-Pop-up Steuerung (Button, X, Weiterlesen-Button & Klick auf Hintergrund)
+            changelogBtnEl.addEventListener("click", openChangelogModal);
+            changelogCloseBtnEl.addEventListener("click", closeChangelogModal);
+            changelogFooterCloseBtnEl.addEventListener("click", closeChangelogModal);
+            changelogModalEl.addEventListener("click", function (event) {
+                if (event.target === changelogModalEl) {
+                    closeChangelogModal();
+                }
+            });
+
+            sheetSelectorEl.addEventListener("click", function (event) {
+                const btn = event.target.closest("button[data-sheet]");
+                if (!btn) return;
+                selectSheet(btn.getAttribute("data-sheet"));
+            });
+
+            taskButtons.forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    selectTask(btn.getAttribute("data-task"));
+                });
+            });
+
+            window.addEventListener("resize", handleResize);
+
+            // Tastatursteuerung
+            document.addEventListener("keydown", function (event) {
+                if (event.code === "Escape" && isChangelogOpen()) {
+                    event.preventDefault();
+                    closeChangelogModal();
+                    return;
+                }
+                if (isChangelogOpen()) return;
+
+                if (event.code === "Space" || event.key === " " || event.code === "ArrowRight") {
+                    event.preventDefault();
+                    if (!event.repeat) showNextItem();
+                } else if (event.code === "ArrowLeft") {
+                    event.preventDefault();
+                    if (!event.repeat) showPreviousItem();
+                }
+            });
+
+            // Initialisierung
+            updateSheetButtonsUI();
+            resetCurrentTask();
+        })();
+    </script>
+</body>
+</html>
