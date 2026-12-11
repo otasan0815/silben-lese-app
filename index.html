@@ -500,6 +500,64 @@ Check your Browserslist config to be sure that your targets are set up correctly
 </head>
 <body class="flex flex-col justify-between text-slate-800">
 
+    <!-- PASSWORTSCHUTZ: private App, nur für Familie und Freunde (Impressum).
+         Client-seitiger Sichtschutz auf GitHub Pages, kein Server-Login. -->
+    <div id="password-gate" class="fixed inset-0 z-[100] flex items-center justify-center bg-gradient-to-b from-amber-50 to-amber-100 px-4">
+        <form id="password-form" class="w-full max-w-[360px] bg-white rounded-3xl shadow-xl border border-amber-200 px-6 py-8 text-center" autocomplete="on">
+            <div class="text-5xl mb-2" aria-hidden="true">🐝</div>
+            <h1 class="text-2xl font-bold text-slate-900 mb-1">Silben-Leseapp</h1>
+            <p class="text-sm text-slate-500 mb-5">Nur für Familie und Freunde.<br>Bitte Passwort eingeben:</p>
+            <label class="block text-left text-xs font-bold text-slate-500 mb-1" for="password-user">Für</label>
+            <input id="password-user" name="username" type="text" value="Familie" readonly
+                autocomplete="username"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 mb-3 text-slate-500">
+            <label class="block text-left text-xs font-bold text-slate-500 mb-1" for="password-input">Passwort</label>
+            <input id="password-input" name="password" type="password" required
+                autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"
+                placeholder="Passwort"
+                class="w-full rounded-xl border border-amber-300 px-3 py-2.5 mb-3 focus:outline-none focus:ring-2 focus:ring-amber-300">
+            <p id="password-error" class="hidden text-sm font-bold text-red-600 mb-3">Das war nicht richtig. Versuch es nochmal.</p>
+            <button type="submit"
+                class="w-full px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-base font-bold shadow-[0_4px_0_#B45309] transition-all active:translate-y-0.5 cursor-pointer select-none">
+                Los geht's 🐝
+            </button>
+            <p class="text-xs text-slate-400 mt-4">Der Browser kann das Passwort speichern,<br>und auf diesem Gerät merken wir es uns.</p>
+        </form>
+    </div>
+    <script>
+        (function () {
+            "use strict";
+            var gate = document.getElementById("password-gate");
+            var form = document.getElementById("password-form");
+            var input = document.getElementById("password-input");
+            var error = document.getElementById("password-error");
+            var KEY = "silben-leseapp-unlocked";
+            function unlock() { gate.classList.add("hidden"); }
+            try {
+                if (localStorage.getItem(KEY) === "1") { unlock(); return; }
+            } catch (e) { /* localStorage nicht verfügbar: Passwort jedes Mal */ }
+            input.focus();
+            form.addEventListener("submit", function (event) {
+                event.preventDefault();
+                if (input.value.trim().toLowerCase() === "sunny") {
+                    try { localStorage.setItem(KEY, "1"); } catch (e) {}
+                    // Browser anbieten, das Passwort zu speichern (Passwort-Manager)
+                    if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+                        try {
+                            var cred = new PasswordCredential(form);
+                            navigator.credentials.store(cred).catch(function () {});
+                        } catch (e) {}
+                    }
+                    unlock();
+                } else {
+                    error.classList.remove("hidden");
+                    input.value = "";
+                    input.focus();
+                }
+            });
+        })();
+    </script>
+
     <!-- Konfetti-Canvas für Ziel-Belohnungen -->
     <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 hidden"></canvas>
 
@@ -849,6 +907,10 @@ Check your Browserslist config to be sure that your targets are set up correctly
                         <li class="flex items-start gap-2">
                             <span class="text-amber-600 font-bold mt-0.5" aria-hidden="true">✔</span>
                             <span><strong>Schriften &amp; Design jetzt lokal:</strong> Keine Daten mehr an Google – die App lädt keine externen Schriften oder Skripte mehr.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-600 font-bold mt-0.5" aria-hidden="true">✔</span>
+                            <span><strong>Passwortschutz:</strong> Die App ist privat und nur mit Passwort zugänglich. Der Browser kann das Passwort speichern.</span>
                         </li>
                     </ul>
                 </article>
@@ -2027,6 +2089,8 @@ Check your Browserslist config to be sure that your targets are set up correctly
 
             // Tastatursteuerung
             document.addEventListener("keydown", function (event) {
+                var gate = document.getElementById("password-gate");
+                if (gate && !gate.classList.contains("hidden")) return;
                 if (event.code === "Escape" && isChangelogOpen()) {
                     event.preventDefault();
                     closeChangelogModal();
